@@ -24,6 +24,7 @@ ENTRYPOINT ["sh", "-c", "exec hivemind-whatsapp-bridge \
   --whatsapp-phone-number-id \"$WHATSAPP_PHONE_NUMBER_ID\" \
   --whatsapp-access-token \"$WHATSAPP_ACCESS_TOKEN\" \
   --whatsapp-verify-token \"$WHATSAPP_VERIFY_TOKEN\" \
+  --whatsapp-app-secret \"$WHATSAPP_APP_SECRET\" \
   --web-host \"$WEB_HOST\" \
   --web-port \"$WEB_PORT\" \
   --access-key \"$HIVEMIND_ACCESS_KEY\" \

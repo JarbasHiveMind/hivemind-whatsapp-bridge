@@ -13,12 +13,13 @@ from hivemind_whatsapp_bridge import HiveMindWhatsappBridge
 def connect_whatsapp_to_hivemind(phone_number_id, access_token, verify_token,
                                   key=None, password=None, host=None,
                                   port=5678, self_signed=False,
-                                  lang="en-us", site_id="whatsapp"):
+                                  lang="en-us", site_id="whatsapp",
+                                  *, app_secret):
     bridge = HiveMindWhatsappBridge(
         phone_number_id=phone_number_id, access_token=access_token,
         verify_token=verify_token, key=key, password=password,
         host=host, port=port, self_signed=self_signed, lang=lang,
-        site_id=site_id,
+        site_id=site_id, app_secret=app_secret,
     )
     bridge.connect_hivemind()
     return bridge
@@ -32,6 +33,9 @@ def connect_whatsapp_to_hivemind(phone_number_id, access_token, verify_token,
 @click.option("--whatsapp-verify-token", required=True,
               help="arbitrary string, must match the value set as "
                    "'Verify Token' in the Meta webhook configuration")
+@click.option("--whatsapp-app-secret", required=True,
+              help="App Secret of the Meta app (App settings > Basic), checks "
+                   "the signature of each webhook request")
 @click.option("--web-host", default="0.0.0.0", help="address to bind the webhook server to")
 @click.option("--web-port", type=int, default=8080, help="port to bind the webhook server to")
 @click.option("--access-key", "key", default=None,
@@ -46,6 +50,7 @@ def connect_whatsapp_to_hivemind(phone_number_id, access_token, verify_token,
 @click.option("--self-signed", is_flag=True, help="accept self-signed SSL certificates")
 @click.option("--lang", default="en-us", help="utterance language")
 def main(whatsapp_phone_number_id, whatsapp_access_token, whatsapp_verify_token,
+         whatsapp_app_secret,
          web_host, web_port, key, password, host, hive_port, site_id,
          self_signed, lang):
     """Bridge WhatsApp (Business Cloud API) to a HiveMind node."""
@@ -59,6 +64,7 @@ def main(whatsapp_phone_number_id, whatsapp_access_token, whatsapp_verify_token,
         verify_token=whatsapp_verify_token,
         key=key, password=password, host=hive_host, port=hive_port,
         self_signed=self_signed, lang=lang, site_id=site_id,
+        app_secret=whatsapp_app_secret,
     )
 
     LOG.info("set the Meta app's webhook callback URL to this bridge's "

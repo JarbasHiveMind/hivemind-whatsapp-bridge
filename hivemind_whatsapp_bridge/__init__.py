@@ -34,6 +34,8 @@ recurring bug across every HiveMind bridge written so far:
   recognizer_loop:utterance <client_id>`` (and usually ``speak`` too);
   this bridge cannot do that step itself. See the README.
 """
+import hashlib
+import hmac
 from typing import Optional
 
 import requests
@@ -76,7 +78,8 @@ class HiveMindWhatsappBridge:
                  *,
                  client: Optional[HiveMessageBusClient] = None,
                  identity: Optional[NodeIdentity] = None,
-                 session: Optional["requests.Session"] = None):
+                 session: Optional["requests.Session"] = None,
+                 app_secret: Optional[str] = None):
         """
         Parameters
         ----------
@@ -97,7 +100,13 @@ class HiveMindWhatsappBridge:
             the application ``whatsapp-bridge``.
         session: pre-built ``requests.Session`` (tests). When not given,
             a plain ``requests.Session`` is used to call the Graph API.
+        app_secret: the App Secret of the Meta app. Meta signs each webhook
+            request with it, and the bridge refuses a request with a wrong
+            signature or none. Always required.
         """
+        if not app_secret:
+            raise ValueError("app_secret is required to check the signature "
+                             "of the webhook requests")
         if session is None and not (phone_number_id and access_token):
             raise ValueError(
                 "phone_number_id and access_token are required unless a "
@@ -107,6 +116,7 @@ class HiveMindWhatsappBridge:
         self.phone_number_id = phone_number_id
         self.access_token = access_token
         self.verify_token = verify_token
+        self.app_secret = app_secret
         self.lang = lang
         self.site_id = site_id
         self.handshake_max_retries = handshake_max_retries
@@ -176,6 +186,11 @@ class HiveMindWhatsappBridge:
             return Response(content=params.get("hub.challenge", ""))
         return Response(status_code=403)
 
+    def is_signed(self, body: bytes, signature: str) -> bool:
+        """True if ``signature`` is the ``X-Hub-Signature-256`` of ``body``."""
+        digest = hmac.new(self.app_secret.encode(), body, hashlib.sha256).hexdigest()
+        return hmac.compare_digest(f"sha256={digest}".encode(), signature.encode())
+
     async def handle_webhook(self, request: Request) -> Response:
         """Inbound WhatsApp message webhook (``POST /webhook``).
 
@@ -184,9 +199,16 @@ class HiveMindWhatsappBridge:
         forwarded; anything else (images, reactions, status updates) is
         ignored. Nothing is forwarded before the HiveMind handshake has
         completed -- forwarding earlier would get the connection killed
-        by the hub instead of just failing the one message. Meta expects
-        a 200 response regardless of what the payload contained.
+        by the hub instead of just failing the one message. A request that
+        Meta did not sign with ``app_secret`` gets 403. For a signed one, Meta
+        expects a 200 response regardless of what the payload contained.
         """
+        signature = request.headers.get("X-Hub-Signature-256", "")
+        if not self.is_signed(await request.body(), signature):
+            LOG.warning("refused a webhook request: X-Hub-Signature-256 does not "
+                        "match. If Meta sent it, check the app secret")
+            return Response(status_code=403)
+
         body = await request.json()
         for entry in body.get("entry", []):
             for change in entry.get("changes", []):

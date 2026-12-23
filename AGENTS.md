@@ -124,3 +124,7 @@ after — check them for prior art before inventing a new pattern here.
   (e.g. an async HTTP client), any call from the bus thread into the FastAPI
   event loop needs `asyncio.run_coroutine_threadsafe` — a direct `await` from
   a non-loop thread will raise or silently no-op depending on timing.
+- **No unsigned request goes further than `is_signed()`.** `handle_webhook()`
+  checks the raw body before it parses it, and answers 403. The signature covers
+  the bytes that Meta sent, so never check a body that was parsed and serialized
+  again.

@@ -55,7 +55,7 @@ def utterances(server):
 @pytest.fixture
 def bridge(server, other_satellite):
     port = int(server.network_protocol.url.rstrip("/").rsplit(":", 1)[1])
-    bridge = HiveMindWhatsappBridge(session=MagicMock(),
+    bridge = HiveMindWhatsappBridge(app_secret=APP_SECRET, session=MagicMock(),
                                     key=ACCESS_KEY, password=PASSWORD,
                                     host="ws://127.0.0.1", port=port)
     bridge.connect_hivemind()
@@ -74,7 +74,6 @@ def _event(text, sender="15550001111"):
     return json.dumps({"entry": [{"changes": [{"value": {"messages": [message]}}]}]}).encode()
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="hivemind-whatsapp-bridge#14")
 def test_a_request_that_meta_did_not_sign_is_refused(bridge, utterances):
     web = TestClient(bridge.app)
     unsigned = web.post("/webhook", content=_event("no signature"))

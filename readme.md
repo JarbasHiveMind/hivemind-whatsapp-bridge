@@ -40,8 +40,7 @@ handler and `send_message()` to call that gateway's API instead of the
 Graph API. The HiveMind-side logic (forward text in, `speak` replies
 out, session keyed by sender) does not change; only the transport does.
 
-This bridge has not been exercised against live Meta traffic or a real
-HiveMind hub — only unit-tested with both sides mocked.
+This bridge has not been exercised against live Meta traffic.
 
 ## Setting up the Cloud API (Option A) from scratch
 
@@ -61,6 +60,9 @@ HiveMind hub — only unit-tested with both sides mocked.
    recipient list (WhatsApp → API Setup → "To" field / manage phone
    number list). This restriction goes away once the app and a
    production number complete Meta's business verification.
+6. Under App settings → Basic, show and copy the **App secret**. The
+   bridge needs it to check that a request comes from Meta. Treat it like
+   a password. It is not the access token and not the verify token.
 
 ## Pointing the Cloud API at this bridge
 
@@ -73,6 +75,19 @@ HiveMind hub — only unit-tested with both sides mocked.
    `--whatsapp-verify-token`. Meta calls the URL once with a challenge
    to confirm you control it; this bridge answers that automatically.
 3. Subscribe the webhook to the `messages` field.
+
+### Signature check
+
+Meta signs each message event with the App secret of your app. The bridge
+checks the `X-Hub-Signature-256` header and answers 403 to a request with
+a wrong signature or none. The text of a refused request does not reach
+the assistant.
+
+`--whatsapp-app-secret` is required, and the bridge does not start without
+it. If your messages get no reply, look for `refused a webhook request` in
+the log of the bridge. It means that the App secret is wrong, or that the
+request did not come from Meta. The verify token does not protect messages:
+Meta sends it only when you save the webhook.
 
 ## Registering the bridge on the hub
 
@@ -109,6 +124,7 @@ hivemind-whatsapp-bridge \
   --whatsapp-phone-number-id <id> \
   --whatsapp-access-token <token> \
   --whatsapp-verify-token <your-chosen-string> \
+  --whatsapp-app-secret <app-secret> \
   --access-key <key> --password <password> \
   --host ws://127.0.0.1 --hivemind-port 5678
 ```
@@ -136,6 +152,7 @@ docker run --rm -p 8080:8080 \
   -e WHATSAPP_PHONE_NUMBER_ID=... \
   -e WHATSAPP_ACCESS_TOKEN=... \
   -e WHATSAPP_VERIFY_TOKEN=... \
+  -e WHATSAPP_APP_SECRET=... \
   -e HIVEMIND_ACCESS_KEY=... \
   -e HIVEMIND_PASSWORD=... \
   -e HIVEMIND_HOST=ws://hivemind-core \
@@ -150,6 +167,8 @@ and `docker compose up`.
 - Runs a FastAPI web server exposing `GET /webhook` (Meta's
   verification handshake) and `POST /webhook` (the actual message
   events), matching the Cloud API's webhook contract.
+- Answers 403 to a message event that Meta did not sign with your App
+  secret.
 - Connects to the HiveMind hub with
   `hivemind_bus_client.HiveMessageBusClient`.
 - Only forwards `text` messages; images, reactions, status updates and
@@ -172,8 +191,7 @@ pip install -e .[test]
 pytest tests/
 ```
 
-The test suite mocks both the outbound HTTP session and the HiveMind
-`HiveMessageBusClient`, so it runs without a live Meta app or a live
-hub. It has not been exercised against real WhatsApp traffic or a real
-HiveMind hub — that needs an actual Meta developer app and phone
-number, which this repository does not have.
+The tests need no Meta app. The outbound HTTP session is a mock, and the
+tests sign their requests as Meta does. `tests/e2e/` connects the bridge
+to a real hivemind-core in the same process. The bridge has not been
+exercised against real WhatsApp traffic.
