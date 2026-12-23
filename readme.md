@@ -28,7 +28,7 @@ Install the prerelease. The stable release `0.1.0` on PyPI does not read the ide
 
 You need a Meta developer app with a WhatsApp Business number, and a public HTTPS URL. You also need a hivemind-core with an agent. Without an agent, a message gets no reply.
 
-On the machine of hivemind-core, install the server, register the bridge and start the server. The server needs Python 3.11 or later. `add-client` prints the node ID, the access key and the password:
+On the machine of hivemind-core, install the server, register the bridge and start the server. If the bridge runs on the same machine, use a second terminal and a different directory for these commands. Each program gets its own `.venv`, and `hivemind-core listen` does not return. The server needs Python 3.11 or later. `add-client` prints the node ID, the access key and the password:
 
 ```bash
 uv venv

@@ -27,7 +27,7 @@ hivemind-whatsapp-bridge \
 
 ## 1. Register the bridge on hivemind-core
 
-Do this step on the machine of hivemind-core. If that machine has no server, install one. The server needs Python 3.11 or later.
+Do this step on the machine of hivemind-core. If the bridge runs on the same machine, use a different directory and a different terminal for the bridge. Each program gets its own `.venv`, and `hivemind-core listen` does not return. If the machine has no server, install one. The server needs Python 3.11 or later.
 
 ```bash
 uv venv
@@ -123,7 +123,7 @@ You can test the HiveMind side and the incoming webhook without a Meta account. 
 hivemind-whatsapp-bridge --whatsapp-phone-number-id test --whatsapp-access-token test --whatsapp-verify-token sesame --web-host 127.0.0.1 --web-port 18481
 ```
 
-In a second terminal, send the two requests that Meta sends. `hub.mode`, `hub.verify_token` and `hub.challenge` are parameter names of Meta.
+In a different terminal, send the two requests that Meta sends. `hub.mode`, `hub.verify_token` and `hub.challenge` are parameter names of Meta.
 
 ```bash
 curl -s -w ' [%{http_code}]\n' 'http://127.0.0.1:18481/webhook?hub.mode=subscribe&hub.verify_token=sesame&hub.challenge=1234'
