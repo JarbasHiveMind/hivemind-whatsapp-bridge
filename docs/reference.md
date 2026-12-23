@@ -1,8 +1,8 @@
 # Reference
 
 <!-- agent-hint
-covers: command options, message flow, limits, use from Python
-source: hivemind_whatsapp_bridge/__init__.py, hivemind_whatsapp_bridge/__main__.py
+covers: command options, message flow, limits, use from Python, tests
+source: hivemind_whatsapp_bridge/__init__.py, hivemind_whatsapp_bridge/__main__.py, tests/
 generated: none
 verify: ! grep -oE -e "^ +-{2}[a-z-]+" -e "^[|] \`-{2}[a-z-]+" docs/reference.md | grep -oE -e "-{2}[a-z-]+" | grep -vxE -e "-{2}help" | grep -vxF -f <(grep -oE -e "\"-{2}[a-z-]+" hivemind_whatsapp_bridge/__main__.py | tr -d "\"") | grep .
 see: setup.md, index.md
@@ -42,11 +42,22 @@ Options:
   --help                          Show this message and exit.
 ```
 
-`--site-id` defaults to `whatsapp` and `--lang` to `en-us`. A `--host` without `ws://` or `wss://` gets `ws://`. `--self-signed` accepts a self-signed certificate on a `wss://` server.
+| Option | Default |
+| :--- | :--- |
+| `--web-host` | `0.0.0.0` |
+| `--web-port` | `8080` |
+| `--site-id` | `whatsapp` |
+| `--lang` | `en-us` |
+
+A `--host` without `ws://` or `wss://` gets `ws://`. `--self-signed` accepts a self-signed certificate on a `wss://` server.
+
+## Identity
+
+The bridge uses the identity of the application `whatsapp-bridge`, in `~/.config/hivemind/whatsapp-bridge/`. `hivemind-client --app whatsapp-bridge set-identity` writes it. When that application has no identity file and `~/.config/hivemind/_identity.json` exists, the bridge reads the shared file and logs a warning.
 
 ## Message flow
 
-For each message, the bridge sends one `recognizer_loop:utterance` message:
+For each text message, the bridge sends one `recognizer_loop:utterance` message:
 
 | Field | Value |
 | :--- | :--- |
@@ -54,23 +65,41 @@ For each message, the bridge sends one `recognizer_loop:utterance` message:
 | `data.lang` | the value of `--lang` |
 | `context.session.session_id` | `whatsapp-<sender number>` |
 | `context.platform`, `context.source` | the name of the bridge |
-| more context | `from_number`, `user.phone_number` |
+| `context.destination` | `HiveMind` |
+| `context.from_number`, `context.user.phone_number` | the sender number |
 
-It sends the `utterance` of each `speak` reply, without changes, to the WhatsApp conversation in the context of the reply.
+It sends the `utterance` of each `speak` reply, without changes, to the number in `context.from_number` of the reply. It ignores a reply without that field. A send that fails goes to the log, and the bridge does not send it again.
 
 The code also has a fixed reply, `I don't know how to answer that`, for the topic `hive.complete_intent_failure`. Nothing sends that topic ([issue 12](https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge/issues/12)).
 
 ## Limits
 
-- It forwards messages of type `text` only. Images, reactions and status updates are ignored.
-- `GET /webhook` answers 403 when the verify token is wrong. `POST /webhook` answers 200.
-- It sends replies to the Graph API `v19.0`.
+- The bridge forwards messages of type `text` only. It ignores images, reactions and status updates.
+- It does not check the `X-Hub-Signature-256` header ([issue 14](https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge/issues/14)).
 - It has no list of allowed senders.
-- A message that arrives before the connection to hivemind-core is complete is dropped.
+- `GET /webhook` answers 403 when the mode is not `subscribe` or the verify token is wrong.
+- `POST /webhook` answers 200 for a Cloud API payload. A body that is not JSON gets 500.
+- When the connection to hivemind-core is down, a text message makes `POST /webhook` answer 500.
+- It drops a message that arrives before the first connection to hivemind-core is complete.
+- It sends replies to the Graph API `v19.0`. The code fixes this version. The end date that Meta publishes for `v19.0` is past: see the [Graph API changelog](https://developers.facebook.com/docs/graph-api/changelog).
 
 ## Use from Python
 
-`HiveMindWhatsappBridge` in `hivemind_whatsapp_bridge` takes the same settings as the command. `handshake_max_retries` (default 10) is only a parameter of the class. You can pass your own `client`, a `HiveMessageBusClient`.
+`HiveMindWhatsappBridge` is in the module `hivemind_whatsapp_bridge`. Its parameters are:
+
+| Parameter | Default |
+| :--- | :--- |
+| `phone_number_id`, `access_token`, `verify_token` | none |
+| `key`, `password`, `host` | from the identity file |
+| `port` | `5678` |
+| `self_signed` | `False` |
+| `lang` | `en-us` |
+| `site_id` | `whatsapp` |
+| `handshake_max_retries` | `10` |
+
+Three more parameters are keyword-only. `client` takes a `HiveMessageBusClient` that you made. `identity` takes a `NodeIdentity` in place of the identity of `whatsapp-bridge`. `session` takes a `requests.Session` for the Graph API.
+
+Give a `verify_token`. Call `connect_hivemind()`, then serve the FastAPI application `app` of the object with an ASGI server such as uvicorn. `stop()` closes the connection to hivemind-core.
 
 ## Why the Cloud API
 
@@ -78,12 +107,18 @@ The bridge uses only the official Business Cloud API. A gateway that pairs with 
 
 ## Tests
 
+Run the tests from a checkout:
+
 ```bash
+git clone https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge
+cd hivemind-whatsapp-bridge
+uv venv
+source .venv/bin/activate
 uv pip install --prerelease=allow -e ".[test]"
 pytest tests/
 ```
 
-The tests replace the outbound client of the service and `HiveMessageBusClient` with mocks. They do not exercise WhatsApp or a running hivemind-core.
+`tests/test_bridge.py` uses mocks for the Graph API session and for `HiveMessageBusClient`. `tests/test_identity.py` connects the bridge to a hivemind-core on a loopback port. No test calls Meta.
 
 ---
 

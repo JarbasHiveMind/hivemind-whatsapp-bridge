@@ -6,7 +6,9 @@ Connects WhatsApp to a HiveMind mesh through Meta's WhatsApp Business Cloud API.
 
 - `hivemind_whatsapp_bridge/__init__.py`: the `HiveMindWhatsappBridge` class.
 - `hivemind_whatsapp_bridge/__main__.py`: the command line.
-- `tests/`: the tests. Both sides are mocks.
+- `tests/test_bridge.py`: the bridge with mocks on both sides.
+- `tests/test_identity.py`: the identity, against a hivemind-core on a loopback port.
+- `tests/test_version_file.py`: the version block that the release workflow reads.
 - `docs/`: [index](docs/index.md), setup, reference.
 - `Dockerfile`, `docker-compose.yml`: the container.
 
@@ -18,12 +20,13 @@ uv pip install -p .venv/bin/python --prerelease=allow -e ".[test]"
 .venv/bin/python -m pytest tests/ -q
 ```
 
-The tests do not open a connection, so they do not prove a live handshake or delivery.
+No test calls Meta, so the tests do not prove delivery to WhatsApp.
 
 ## Rules
 
 - `HiveMindWhatsappBridge.__init__` builds the client and does not connect. `connect_hivemind()` calls `connect()` one time. Do not call `run_forever()`: `connect()` starts the reconnect thread.
 - `connect()` gets a finite `handshake_max_retries`. The client default retries without end.
+- The client gets the identity of the application `whatsapp-bridge`. hivemind-core pins the key of a client, so a change of identity location breaks an installation.
 - Drop input that arrives before the connection is complete.
 - Send the text of a `speak` reply without changes.
 - hivemind-core owns the permissions of the client. Do not work around a denial.

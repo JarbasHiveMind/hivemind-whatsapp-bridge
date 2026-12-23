@@ -1,7 +1,7 @@
 # Setup
 
 <!-- agent-hint
-covers: registration, identity, platform side, Docker, troubleshooting
+covers: registration, identity, Meta console, webhook, Docker, troubleshooting
 source: hivemind_whatsapp_bridge/__init__.py, hivemind_whatsapp_bridge/__main__.py, Dockerfile, docker-compose.yml
 generated: none
 verify: ! grep -oE -e "^ +-{2}[a-z-]+" -e "^[|] \`-{2}[a-z-]+" docs/setup.md | grep -oE -e "-{2}[a-z-]+" | grep -vxE -e "-{2}help" | grep -vxF -f <(grep -oE -e "\"-{2}[a-z-]+" hivemind_whatsapp_bridge/__main__.py | tr -d "\"") | grep .
@@ -10,56 +10,44 @@ see: reference.md, index.md
 
 This page takes you from nothing to a reply on your WhatsApp conversation.
 
-## Start
+## Example
+
+These commands run on the machine of the bridge. Step 1 gives the access key and the password. Step 3 gives the Meta values.
 
 ```bash
-git clone https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge
-cd hivemind-whatsapp-bridge
 uv venv
 source .venv/bin/activate
-uv pip install --prerelease=allow .
+uv pip install --prerelease=allow hivemind-whatsapp-bridge
+hivemind-client --app whatsapp-bridge set-identity --key <access-key> --password <password> --host ws://127.0.0.1
 hivemind-whatsapp-bridge \
   --whatsapp-phone-number-id <phone-number-id> \
   --whatsapp-access-token <access-token> \
-  --whatsapp-verify-token <string-you-choose> \
-  --host ws://127.0.0.1 \
-  --hivemind-port 5678
+  --whatsapp-verify-token <string-you-choose>
 ```
-
-The command needs the identity file of step 2.
-
-## Get Cloud API credentials
-
-These steps are in the Meta developer console. Meta can change them.
-
-1. Make a developer account at [developers.facebook.com](https://developers.facebook.com).
-2. Make an app of type "Business" and add the WhatsApp product.
-3. In WhatsApp, API Setup, copy the access token and the phone number ID. Meta gives a test number for development.
-4. The token from that page is temporary. For a permanent token, make a system user in Business Settings and give its token the `whatsapp_business_messaging` permission.
-5. While you use the test number, add each recipient to its list of allowed numbers.
-
-Keep the access token secret, like a password.
-
-## Point the webhook at the bridge
-
-The bridge serves `GET /webhook` and `POST /webhook` on `0.0.0.0:8080`. `--web-host` and `--web-port` change the address. Meta needs a public HTTPS URL, so put a reverse proxy or a tunnel in front of it.
-
-1. Start the bridge.
-2. In the app dashboard, open WhatsApp, Configuration, Webhook.
-3. Set the callback URL to `https://<your-host>/webhook`.
-4. Set the verify token to the value of `--whatsapp-verify-token`.
-5. Subscribe to the `messages` field.
 
 ## 1. Register the bridge on hivemind-core
 
-On the machine of hivemind-core:
+Do this step on the machine of hivemind-core. If that machine has no server, install one. The server needs Python 3.11 or later.
+
+```bash
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow hivemind-core
+```
+
+Install the prerelease. The stable 4.0.0 does not start with `bitstring` 5 or later.
+
+The server needs an agent. Without an agent, a message gets no reply. The default agent is an OpenVoiceOS message bus at `127.0.0.1:8181`. Start OpenVoiceOS, or set another agent: see [Install and run a server](https://github.com/JarbasHiveMind/HiveMind-core/blob/dev/docs/install-and-run.md).
+
+Register the bridge, give it its permission and start the server:
 
 ```bash
 hivemind-core add-client --name whatsapp
 hivemind-core allow-msg recognizer_loop:utterance <node-id>
+hivemind-core listen
 ```
 
-`add-client` prints `Node ID`, `Access Key` and `Password`. A new client has no allowed message type:
+`add-client` prints `Node ID`, `Access Key` and `Password`. A client that you add has no allowed message type:
 
 ```text
 Allowed Message Types: (none — the client is DENIED on every message)
@@ -73,47 +61,69 @@ Allowed 'recognizer_loop:utterance' for whatsapp
 
 The replies need no `allow-msg`.
 
-## 2. Store the identity
+## 2. Install the bridge and store the identity
 
-On the machine of the bridge:
+Do this step on the machine of the bridge. Python 3.10 or later is necessary.
 
 ```bash
-hivemind-client --shared set-identity --key <access-key> --password <password> --host ws://127.0.0.1
+uv venv
+source .venv/bin/activate
+uv pip install --prerelease=allow hivemind-whatsapp-bridge
+hivemind-client --app whatsapp-bridge set-identity --key <access-key> --password <password> --host ws://127.0.0.1
 ```
 
-The command ends with `identity saved: .../.config/hivemind/_identity.json`.
+The last line of the output is `identity saved: .../.config/hivemind/whatsapp-bridge/_identity.json`.
 
-The `--shared` option is necessary. The bridge reads only `~/.config/hivemind/_identity.json`, not an identity of an application made with `--app` ([issue 11](https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge/issues/11)). Without that file it stops, also when you give the credentials as options:
+The bridge uses the identity of the application `whatsapp-bridge`, in `~/.config/hivemind/whatsapp-bridge/`. When that application has no identity file, the bridge reads the shared `~/.config/hivemind/_identity.json`, if it exists, and logs a warning. You can also give `--access-key`, `--password` and `--host` to the bridge and not store them.
 
-```text
-ValueError: refusing to pin a server key in the shared .../.config/hivemind/_identity.json: HIVEMIND-CRYPTO-1 §2 forbids an identity location shared by every application of this user. ...
-```
+All bridges of one user share the identity of `whatsapp-bridge`. To run two bridges on one machine, give each one its own `XDG_CONFIG_HOME`, for `set-identity` and for the bridge. `--site-id` does not separate identities.
 
-Each program that reads this file uses the same node keys. To run two bridges on one machine, give each one its own `XDG_CONFIG_HOME`, for `set-identity` and for the bridge. `--site-id` does not separate identities.
+## 3. Get Cloud API credentials
 
-## 3. Run the bridge
+These steps are in the Meta developer console. Meta can change them.
+
+1. Make a developer account at [developers.facebook.com](https://developers.facebook.com).
+2. Make an app of type "Business" and add the WhatsApp product.
+3. In WhatsApp, API Setup, copy the access token and the phone number ID. Meta gives a test number for development.
+4. The token from that page is temporary. It expires after 24 hours. For a permanent token, make a system user in Business Settings and give its token the `whatsapp_business_messaging` permission.
+5. While you use the test number, add each recipient to its list of allowed numbers.
+
+Keep the access token secret, like a password.
+
+## 4. Run the bridge
 
 ```bash
 hivemind-whatsapp-bridge \
   --whatsapp-phone-number-id <phone-number-id> \
   --whatsapp-access-token <access-token> \
-  --whatsapp-verify-token <string-you-choose> \
-  --host ws://127.0.0.1 \
-  --hivemind-port 5678
+  --whatsapp-verify-token <string-you-choose>
 ```
 
-`--access-key`, `--password` and `--host` replace the stored values. `--hivemind-port` defaults to 5678 and replaces the stored port also when you do not give it. Then send a message. The reply of the assistant arrives on the same WhatsApp conversation.
+The bridge connects to hivemind-core, then serves the webhook. The log shows `== connected to HiveMind`. A warning about `allow-msg` follows. It also names `speak`, but the replies need no `allow-msg`.
+
+`--access-key`, `--password` and `--host` replace the stored values. `--hivemind-port` defaults to 5678. It replaces the stored port, also when you do not give it.
+
+## 5. Point the webhook at the bridge
+
+The bridge serves `GET /webhook` and `POST /webhook` on `0.0.0.0:8080`. `--web-host` and `--web-port` change the address. Meta needs a public HTTPS URL, so put a reverse proxy or a tunnel in front of the bridge. For a local test, a tunnel such as `ngrok http 8080` gives that URL.
+
+1. Keep the bridge running.
+2. In the app dashboard, open WhatsApp, Configuration, Webhook.
+3. Set the callback URL to `https://<your-host>/webhook`.
+4. Set the verify token to the value of `--whatsapp-verify-token`.
+5. Subscribe to the `messages` field.
+
+Then send a message. The reply of the assistant arrives on the same WhatsApp conversation.
 
 ## Test the webhook without Meta
 
-The HiveMind side and the incoming webhook work without a Meta account. Start the bridge with placeholder credentials and `--web-host 127.0.0.1 --web-port 18481 --whatsapp-verify-token sesame`. The log shows:
+You can test the HiveMind side and the incoming webhook without a Meta account. Do step 1 and step 2 first. Then start the bridge with placeholder values:
 
-```text
-== connected to HiveMind
-INFO:     Uvicorn running on http://127.0.0.1:18481 (Press CTRL+C to quit)
+```bash
+hivemind-whatsapp-bridge --whatsapp-phone-number-id test --whatsapp-access-token test --whatsapp-verify-token sesame --web-host 127.0.0.1 --web-port 18481
 ```
 
-Then send the two requests that Meta sends:
+In a second terminal, send the two requests that Meta sends. `hub.mode`, `hub.verify_token` and `hub.challenge` are parameter names of Meta.
 
 ```bash
 curl -s -w ' [%{http_code}]\n' 'http://127.0.0.1:18481/webhook?hub.mode=subscribe&hub.verify_token=sesame&hub.challenge=1234'
@@ -125,62 +135,82 @@ curl -s -w ' [%{http_code}]\n' -H 'Content-Type: application/json' -d '{"entry":
  [200]
 ```
 
-The utterance reaches the agent of hivemind-core. The reply fails with `failed to send WhatsApp message to 15551230000`, because the credentials are not real. `hub.mode` and `hub.verify_token` are parameter names of Meta.
+The utterance reaches the agent of hivemind-core. When the agent answers, the send to Meta fails, because the values are not real. The log then says `failed to send WhatsApp message to 15551230000`.
 
 ## Run with Docker
 
-The image has no identity file, so the container needs a volume with one. Build the image, write the identity to a volume, then start the bridge with the same volume:
+The bridge makes a key for its connection at the first start, and hivemind-core keeps that key for the client. Keep the key in a volume. Without a volume, each container that you create has a different key, and the server refuses it.
 
 ```bash
+git clone https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge
+cd hivemind-whatsapp-bridge
 docker build -t hivemind-whatsapp-bridge .
-docker run --rm -v hivemind-whatsapp-bridge:/root/.config/hivemind --entrypoint hivemind-client hivemind-whatsapp-bridge --shared set-identity --key <access-key> --password <password> --host ws://hivemind-core
 docker run --rm -p 8080:8080 -v hivemind-whatsapp-bridge:/root/.config/hivemind \
   -e WHATSAPP_PHONE_NUMBER_ID=<phone-number-id> \
   -e WHATSAPP_ACCESS_TOKEN=<access-token> \
   -e WHATSAPP_VERIFY_TOKEN=<string-you-choose> \
-  -e HIVEMIND_HOST=ws://hivemind-core \
+  -e HIVEMIND_ACCESS_KEY=<access-key> \
+  -e HIVEMIND_PASSWORD=<password> \
+  -e HIVEMIND_HOST=ws://<server-address> \
   hivemind-whatsapp-bridge
 ```
 
-Set `HIVEMIND_HOST`, because the image default is `ws://127.0.0.1`. The image also reads these variables: `HIVEMIND_ACCESS_KEY`, `HIVEMIND_PASSWORD`, `HIVEMIND_PORT` (5678), `HIVEMIND_SITE_ID`, `HIVEMIND_LANG`, `WEB_HOST`, `WEB_PORT`, `EXTRA_ARGS` (more options).
+Set `HIVEMIND_HOST`. The image default is `ws://127.0.0.1`, which is the container itself. The image also reads these variables: `HIVEMIND_PORT` (5678), `HIVEMIND_SITE_ID`, `HIVEMIND_LANG`, `WEB_HOST`, `WEB_PORT` and `EXTRA_ARGS` (more options).
 
-`docker-compose.yml` sets the same variables and has no volume. Add the volume to the service before you use it:
+`docker-compose.yml` sets the `WHATSAPP_` and `HIVEMIND_` variables from your environment. Its default server address is `ws://hivemind-core`. It has no volume. Add one before you use it:
 
 ```yaml
+services:
+  hivemind-whatsapp-bridge:
     volumes:
       - hivemind-whatsapp-bridge:/root/.config/hivemind
-```
 
-Declare `hivemind-whatsapp-bridge` under the top-level `volumes:` key, with `name: hivemind-whatsapp-bridge`, so that Compose uses the volume from the commands above.
+volumes:
+  hivemind-whatsapp-bridge:
+    name: hivemind-whatsapp-bridge
+```
 
 ## Troubleshooting
 
-**No reply to any message.** Make sure that `allow-msg recognizer_loop:utterance` was run for this node ID. Without it, hivemind-core answers `hive.policy.denied`, and the bridge sends nothing to the WhatsApp conversation.
+**No reply to any message.** Read the log of hivemind-core.
 
-**No reply to one message.** When no skill answers, the sender gets nothing ([issue 12](https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge/issues/12)).
+| The log contains | Cause | Fix |
+| :--- | :--- | :--- |
+| `policy denied 'recognizer_loop:utterance'` | the client has no permission | run `allow-msg` (step 1) |
+| `the agent bus is unreachable` | the agent does not run | start the agent, or set another one |
 
-**`RuntimeError: timed out waiting for handshake`.** The server does not answer, or the password is wrong. The bridge tries the handshake 10 more times and stops.
+If the bridge log says `failed to send WhatsApp message to`, the send to Meta failed. Examine the access token and the phone number ID. A temporary token expires. With the test number, the recipient must be in the list of allowed numbers.
+
+**No reply to one message.** When the agent sends no `speak`, the sender gets nothing ([issue 12](https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge/issues/12)).
+
+**`RuntimeError: NodeIdentity not set`.** The bridge has no access key or no password. Do step 2, or give `--access-key` and `--password`.
+
+**`ConnectionRefusedError: HiveMind refused this identity: invalid api key`.** The server does not know the access key. Compare it with the output of `hivemind-core list-clients` on the server.
+
+**`ConnectionRefusedError: the password is wrong: the server rejected the Noise PSK derived from it`.** Store the password that `add-client` printed.
+
+**`RuntimeError: timed out waiting for handshake`.** The server does not answer. Examine the host, the port and the password. The bridge tries the handshake 10 more times and stops.
 
 **The server key changed.** The bridge stores the key of hivemind-core at the first connection. A server that was installed again has a different key, and the bridge refuses it:
 
 ```text
-ConnectionRefusedError: HiveMind refused this identity: the server Noise static key for 127.0.0.1:18472 does not match the pinned key. Run 'hivemind-client forget-server' if the master was reinstalled or replaced
+ConnectionRefusedError: HiveMind refused this identity: the server Noise static key for 127.0.0.1:5678 does not match the pinned key. Another machine may be answering at this address. Run 'hivemind-client --app whatsapp-bridge forget-server' only if the master was reinstalled or replaced
 ```
 
-If you installed the server again, remove the stored key. Give `--host` and `--port` to this command if they differ from the values in the identity file:
+If you installed the server again, remove the stored key. Give `--host` and `--port` to this command if the identity file does not hold them:
 
 ```bash
-hivemind-client forget-server
+hivemind-client --app whatsapp-bridge forget-server
 ```
 
 ```text
-forgot pinned key for 127.0.0.1:18472
+forgot pinned key for 127.0.0.1:5678
 the next connection will trust and pin the key it sees
 ```
 
 If you did not change the server, find out which machine answers at that address.
 
-**The identity file of the bridge was deleted.** hivemind-core keeps the old key of the client. Run `hivemind-core reset-noise-pin <node-id>` on the server.
+**The server refuses the key of the bridge.** The log of hivemind-core says `client Noise static key contradicts the pinned key`. The bridge has a different key than at its first connection. This happens when you delete the key file (`*_noise.key`). It also happens when a bridge that used the shared identity file gets its own identity file. Run `hivemind-core reset-noise-pin <node-id>` on the server.
 
 ---
 

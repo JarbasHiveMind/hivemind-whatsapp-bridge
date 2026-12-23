@@ -10,28 +10,30 @@ see: setup.md, reference.md, ../readme.md
 
 Talk to your HiveMind assistant by WhatsApp message.
 
-```text
-WhatsApp conversation  <->  hivemind-whatsapp-bridge  <->  hivemind-core  <->  OVOS skills
+```mermaid
+flowchart LR
+    user[WhatsApp conversation] <--> meta[Meta Cloud API]
+    meta <--> bridge[hivemind-whatsapp-bridge]
+    bridge <--> core[hivemind-core]
+    core <--> agent[agent, for example OpenVoiceOS]
 ```
 
 ## Quickstart
 
+First [register the bridge on hivemind-core](setup.md#1-register-the-bridge-on-hivemind-core). Then run these commands on the machine of the bridge:
+
 ```bash
-git clone https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge
-cd hivemind-whatsapp-bridge
 uv venv
 source .venv/bin/activate
-uv pip install --prerelease=allow .
-hivemind-client --shared set-identity --key <access-key> --password <password> --host ws://127.0.0.1
+uv pip install --prerelease=allow hivemind-whatsapp-bridge
+hivemind-client --app whatsapp-bridge set-identity --key <access-key> --password <password> --host ws://127.0.0.1
 hivemind-whatsapp-bridge \
   --whatsapp-phone-number-id <phone-number-id> \
   --whatsapp-access-token <access-token> \
-  --whatsapp-verify-token <string-you-choose> \
-  --host ws://127.0.0.1 \
-  --hivemind-port 5678
+  --whatsapp-verify-token <string-you-choose>
 ```
 
-[Setup](setup.md) gives each step, with the registration on hivemind-core.
+[Setup](setup.md) gives each step.
 
 ## Pages
 
