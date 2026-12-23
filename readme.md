@@ -62,7 +62,15 @@ This bridge has not been exercised against live Meta traffic.
    production number complete Meta's business verification.
 6. Under App settings → Basic, show and copy the **App secret**. The
    bridge needs it to check that a request comes from Meta. Treat it like
-   a password. It is not the access token and not the verify token.
+   a password.
+
+The bridge needs three different secrets:
+
+| Secret | Source | Use |
+| :--- | :--- | :--- |
+| Access token | WhatsApp → API Setup, or a system user | The bridge sends replies with it |
+| App secret | App settings → Basic | The bridge checks with it that a message comes from Meta |
+| Verify token | A string that you choose | Meta sends it when you save the webhook |
 
 ## Pointing the Cloud API at this bridge
 
@@ -83,11 +91,19 @@ checks the `X-Hub-Signature-256` header and answers 403 to a request with
 a wrong signature or none. The text of a refused request does not reach
 the assistant.
 
-`--whatsapp-app-secret` is required, and the bridge does not start without
-it. If your messages get no reply, look for `refused a webhook request` in
-the log of the bridge. It means that the App secret is wrong, or that the
-request did not come from Meta. The verify token does not protect messages:
-Meta sends it only when you save the webhook.
+The App secret is required, as `--whatsapp-app-secret` or as
+`WHATSAPP_APP_SECRET` in Docker. The bridge does not start without it. If
+your copy of `docker-compose.yml` does not have this variable, add the line
+from the file in this repository. Then run `docker compose up -d --build`.
+
+If your messages get no reply, look for `refused a webhook request` in the
+log of the bridge (`docker compose logs` with Compose). It means that the
+App secret is wrong, or that the request did not come from Meta. When you
+reset the App secret in the Meta dashboard, give the new one to the bridge
+and start the bridge again. With Compose, `docker compose up -d` does this.
+
+The signature does not cover the URL, so a proxy or a tunnel needs no
+setting. The verify token does not protect messages.
 
 ## Registering the bridge on the hub
 
