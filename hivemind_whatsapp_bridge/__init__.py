@@ -43,6 +43,7 @@ from hivemind_bus_client import (
     HiveMessageType,
     HiveMessageBusClient,
 )
+from hivemind_bus_client.identity import NodeIdentity
 from ovos_bus_client.message import Message
 from ovos_utils.log import LOG
 
@@ -74,6 +75,7 @@ class HiveMindWhatsappBridge:
                  handshake_max_retries: int = DEFAULT_HANDSHAKE_MAX_RETRIES,
                  *,
                  client: Optional[HiveMessageBusClient] = None,
+                 identity: Optional[NodeIdentity] = None,
                  session: Optional["requests.Session"] = None):
         """
         Parameters
@@ -91,6 +93,8 @@ class HiveMindWhatsappBridge:
             handshake retries so a stalled/unreachable hub fails fast
             instead of blocking forever.
         client: pre-built HiveMessageBusClient (tests / advanced setups).
+        identity: HiveMind identity of this bridge; default: the identity of
+            the application ``whatsapp-bridge``.
         session: pre-built ``requests.Session`` (tests). When not given,
             a plain ``requests.Session`` is used to call the Graph API.
         """
@@ -115,6 +119,7 @@ class HiveMindWhatsappBridge:
             port=port,
             useragent=platform,
             self_signed=self_signed,
+            identity=identity or NodeIdentity(app_name="whatsapp-bridge"),
         )
         self._connected = False
 

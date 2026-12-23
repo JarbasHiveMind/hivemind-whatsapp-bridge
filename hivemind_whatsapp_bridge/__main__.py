@@ -1,7 +1,7 @@
 """CLI entry point for the HiveMind <-> WhatsApp (Business Cloud API) bridge.
 
 HiveMind identity (key/password/host/port) defaults to the values stored
-by ``hivemind-client set-identity``; flags override them.
+by ``hivemind-client --app whatsapp-bridge set-identity``; flags override them.
 """
 import click
 import uvicorn
