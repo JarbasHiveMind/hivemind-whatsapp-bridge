@@ -10,7 +10,7 @@ see: docs/index.md, docs/setup.md, docs/reference.md
 
 Connects WhatsApp to a HiveMind mesh through Meta's WhatsApp Business Cloud API. A text message goes to [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core) as an utterance. The spoken reply goes back to the sender.
 
-Meta signs each message event with the App secret of your Meta app. The bridge refuses an event with a wrong signature or none: see [Signature check](docs/setup.md#signature-check).
+Meta signs each message event with the App secret of your Meta app. The bridge refuses an event with a wrong signature or none. Each person who sends a WhatsApp message to your number can give commands. See [Signature check](docs/setup.md#signature-check).
 
 > **Warning:** a version without the option `--whatsapp-app-secret` does not check the signature. A person who knows its webhook URL can give commands to your assistant and make your account send messages. [Update it](docs/setup.md#update-a-bridge-that-has-no-app-secret).
 
