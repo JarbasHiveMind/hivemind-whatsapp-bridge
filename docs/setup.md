@@ -225,7 +225,7 @@ First [test your bridge](#update-a-bridge-that-has-no-app-secret). If it answers
 2. Stop the old container with `docker compose stop` or `docker stop <container>`. If you started it with `--rm`, Docker then deletes it with its variables, so copy their values first.
 3. Run `git pull --autostash`. It applies your changes to `docker-compose.yml` again after the update. If git reports a conflict, keep your lines and the line `WHATSAPP_APP_SECRET`.
 4. With Compose, set `WHATSAPP_APP_SECRET` in your environment or in the file `.env` beside `docker-compose.yml`. If the container has no volume, add one as shown above.
-5. If the old container had no volume, the new one makes a new key. On the server, run `hivemind-core reset-noise-pin <node-id>` one time. Do not do this while the old container runs, because its key is then stored again. `hivemind-core list-clients` shows the node ID.
+5. If the old container had no volume, the new one makes a new key. On the server, run `hivemind-core reset-noise-pin <node-id>` one time. Stop the old container first. If it connects again after this command, the server stores its old key. `hivemind-core list-clients` shows the node ID.
 6. Start the new container. With Compose, run `docker compose up -d --build`. Without Compose, run the `docker build` and `docker run` commands above.
 7. Send the test request again. The answer must be `403`.
 8. Send a WhatsApp message. Only a reply shows that the App secret is correct.
