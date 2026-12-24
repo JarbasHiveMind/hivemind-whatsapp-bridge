@@ -1,0 +1,4 @@
+# these can hold credentials, .git through a stash of docker-compose.yml
+.env
+docker-compose.yml
+.git

@@ -8,6 +8,9 @@ services:
     ports:
       - "8080:8080"
     environment:
+      # App secret of the Meta app (App settings > Basic), checks the webhook
+      # signatures.
+      WHATSAPP_APP_SECRET: "${WHATSAPP_APP_SECRET}"
       # WhatsApp Business Cloud API credentials (Meta developer console).
       # Do NOT commit real values here; set them in a .env file or the
       # deployment's secret store.

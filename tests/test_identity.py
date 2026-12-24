@@ -66,7 +66,8 @@ def _provision(identity_file, server):
 
 def _start_and_stop(server, **credentials):
     credentials = credentials or dict(key=KEY, password=PASSWORD, host="ws://127.0.0.1")
-    bridge = HiveMindWhatsappBridge(session=MagicMock(), port=server.port, **credentials)
+    bridge = HiveMindWhatsappBridge(app_secret="secret", session=MagicMock(),
+                                    port=server.port, **credentials)
     bridge.connect_hivemind()
     server.assert_accepts(bridge.client)
     bridge.stop()
@@ -100,6 +101,6 @@ def test_an_installation_with_only_the_shared_file_keeps_its_key(server, config_
 
 def test_a_given_identity_is_used(config_home):
     identity = NodeIdentity(app_name="another-name")
-    bridge = HiveMindWhatsappBridge(session=MagicMock(), key=KEY, password=PASSWORD,
-                                    host="ws://127.0.0.1", identity=identity)
+    bridge = HiveMindWhatsappBridge(app_secret="secret", session=MagicMock(),
+                                    key=KEY, password=PASSWORD, host="ws://127.0.0.1", identity=identity)
     assert bridge.client.identity is identity

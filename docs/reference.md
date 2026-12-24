@@ -27,6 +27,9 @@ Options:
   --whatsapp-verify-token TEXT    arbitrary string, must match the value set
                                   as 'Verify Token' in the Meta webhook
                                   configuration  [required]
+  --whatsapp-app-secret TEXT      App Secret of the Meta app (App settings >
+                                  Basic), checks the signature of each webhook
+                                  request  [required]
   --web-host TEXT                 address to bind the webhook server to
   --web-port INTEGER              port to bind the webhook server to
   --access-key TEXT               HiveMind access key (default: from identity
@@ -75,11 +78,11 @@ The code also has a fixed reply, `I don't know how to answer that`, for the topi
 ## Limits
 
 - The bridge forwards messages of type `text` only. It ignores images, reactions and status updates.
-- It does not check the `X-Hub-Signature-256` header ([issue 14](https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge/issues/14)).
 - It has no list of allowed senders.
 - `GET /webhook` answers 403 when the mode is not `subscribe` or the verify token is wrong.
-- `POST /webhook` answers 200 for a Cloud API payload. A body that is not JSON gets 500.
-- When the connection to hivemind-core is down, a text message makes `POST /webhook` answer 500.
+- `POST /webhook` answers 403 to a request that Meta did not sign with the App secret. It does not parse the body of that request.
+- `POST /webhook` answers 200 for a signed Cloud API payload. A signed body that is not JSON gets 500.
+- When the connection to hivemind-core is down, a signed text message makes `POST /webhook` answer 500.
 - It drops a message that arrives before the first connection to hivemind-core is complete.
 - It sends replies to the Graph API `v19.0`. The code fixes this version. The end date that Meta publishes for `v19.0` is past: see the [Graph API changelog](https://developers.facebook.com/docs/graph-api/changelog).
 
@@ -89,7 +92,9 @@ The code also has a fixed reply, `I don't know how to answer that`, for the topi
 
 | Parameter | Default |
 | :--- | :--- |
-| `phone_number_id`, `access_token`, `verify_token` | none |
+| `phone_number_id`, `access_token` | none, required without a `session` |
+| `verify_token` | none |
+| `app_secret` | none, required |
 | `key`, `password`, `host` | from the identity file |
 | `port` | `5678` |
 | `self_signed` | `False` |
@@ -97,7 +102,7 @@ The code also has a fixed reply, `I don't know how to answer that`, for the topi
 | `site_id` | `whatsapp` |
 | `handshake_max_retries` | `10` |
 
-Three more parameters are keyword-only. `client` takes a `HiveMessageBusClient` that you made. `identity` takes a `NodeIdentity` in place of the identity of `whatsapp-bridge`. `session` takes a `requests.Session` for the Graph API.
+`app_secret` is keyword-only. Without it, the class raises `ValueError`. Three more parameters are keyword-only. `client` takes a `HiveMessageBusClient` that you made. `identity` takes a `NodeIdentity` in place of the identity of `whatsapp-bridge`. `session` takes a `requests.Session` for the Graph API.
 
 Give a `verify_token`. Call `connect_hivemind()`, then serve the FastAPI application `app` of the object with an ASGI server such as uvicorn. `stop()` closes the connection to hivemind-core.
 
@@ -118,7 +123,7 @@ uv pip install --prerelease=allow -e ".[test]"
 pytest tests/
 ```
 
-`tests/test_bridge.py` uses mocks for the Graph API session and for `HiveMessageBusClient`. `tests/test_identity.py` connects the bridge to a hivemind-core on a loopback port. No test calls Meta.
+`tests/test_bridge.py` uses mocks for the Graph API session and for `HiveMessageBusClient`. `tests/test_identity.py` connects the bridge to a hivemind-core on a loopback port. `tests/e2e/test_webhook_signature.py` sends signed and unsigned requests to a bridge that is connected to a hivemind-core in the same process. No test calls Meta.
 
 ---
 

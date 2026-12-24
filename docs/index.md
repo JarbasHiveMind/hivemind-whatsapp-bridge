@@ -30,7 +30,8 @@ hivemind-client --app whatsapp-bridge set-identity --key <access-key> --password
 hivemind-whatsapp-bridge \
   --whatsapp-phone-number-id <phone-number-id> \
   --whatsapp-access-token <access-token> \
-  --whatsapp-verify-token <string-you-choose>
+  --whatsapp-verify-token <string-you-choose> \
+  --whatsapp-app-secret <app-secret>
 ```
 
 [Setup](setup.md) gives each step.

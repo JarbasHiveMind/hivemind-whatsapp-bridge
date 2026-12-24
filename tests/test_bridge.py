@@ -5,11 +5,23 @@ pre-built mock requests.Session and a pre-built mock
 HiveMessageBusClient are injected so the bridge never touches the
 network.
 """
-import asyncio
+import hashlib
+import hmac
+import json
 from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
+
+APP_SECRET = "meta-app-secret"
+
+
+def _post(bridge, event):
+    """Send ``event`` with the signature that Meta adds."""
+    body = json.dumps(event).encode()
+    digest = hmac.new(APP_SECRET.encode(), body, hashlib.sha256).hexdigest()
+    return TestClient(bridge.app).post(
+        "/webhook", content=body, headers={"X-Hub-Signature-256": f"sha256={digest}"})
 
 
 def _make_bridge(**kwargs):
@@ -22,7 +34,7 @@ def _make_bridge(**kwargs):
     fake_session.post.return_value = fake_resp
 
     bridge = HiveMindWhatsappBridge(client=fake_client, session=fake_session,
-                                    verify_token="secret", **kwargs)
+                                    verify_token="secret", app_secret=APP_SECRET, **kwargs)
     return bridge, fake_client, fake_session
 
 
@@ -57,8 +69,86 @@ def test_construct_bridge_without_connecting():
 def test_credentials_required_without_injected_session():
     from hivemind_whatsapp_bridge import HiveMindWhatsappBridge
 
-    with pytest.raises(ValueError):
-        HiveMindWhatsappBridge(client=MagicMock())
+    with pytest.raises(ValueError, match="phone_number_id"):
+        HiveMindWhatsappBridge(app_secret=APP_SECRET, client=MagicMock())
+
+
+@pytest.mark.parametrize("app_secret", [None, ""])
+def test_app_secret_is_always_required(app_secret):
+    """Without it no signature can be checked."""
+    from hivemind_whatsapp_bridge import HiveMindWhatsappBridge
+
+    with pytest.raises(ValueError, match="app_secret"):
+        HiveMindWhatsappBridge(app_secret=app_secret, client=MagicMock(),
+                               session=MagicMock())
+
+
+# printf '{"entry": []}' | openssl dgst -sha256 -hmac meta-app-secret
+OPENSSL_DIGEST = "4492d9c25a74890aff84fe2340fd69f133de7f2146e4dec3bac5bcd85be90ed2"
+
+
+@pytest.mark.parametrize("signature, status", [
+    (f"sha256={OPENSSL_DIGEST}", 200),
+    (OPENSSL_DIGEST, 403),
+    (f"sha1={OPENSSL_DIGEST}", 403),
+    (f"sha256={OPENSSL_DIGEST[:-1]}", 403),
+    ("sha256=", 403),
+    ("", 403),
+    ("sha256=é".encode(), 403),
+])
+def test_signature_header(signature, status):
+    bridge, _, _ = _make_bridge()
+    resp = TestClient(bridge.app).post("/webhook", content=b'{"entry": []}',
+                                       headers={"X-Hub-Signature-256": signature})
+    assert resp.status_code == status
+
+
+def test_the_signature_covers_the_bytes_that_were_sent():
+    """`json.dumps` of this body adds a space, and then the digest is different."""
+    # printf '{"entry":[]}' | openssl dgst -sha256 -hmac meta-app-secret
+    digest = "afd29cf60a0538787bef1d5c82c0253e6f8782f3957bbb07b00698376010f8d7"
+    bridge, _, _ = _make_bridge()
+    resp = TestClient(bridge.app).post("/webhook", content=b'{"entry":[]}',
+                                       headers={"X-Hub-Signature-256": f"sha256={digest}"})
+    assert resp.status_code == 200
+
+
+def test_an_unsigned_body_is_not_parsed():
+    bridge, _, _ = _make_bridge()
+    resp = TestClient(bridge.app).post("/webhook", content=b"not json")
+    assert resp.status_code == 403
+
+
+def _run_command(monkeypatch, *options):
+    from click.testing import CliRunner
+
+    from hivemind_whatsapp_bridge import __main__ as cli
+
+    served = []
+    monkeypatch.setattr("hivemind_whatsapp_bridge.HiveMessageBusClient", MagicMock())
+    monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kwargs: served.append(app))
+    result = CliRunner().invoke(cli.main, [
+        "--whatsapp-phone-number-id", "1", "--whatsapp-access-token", "token",
+        "--whatsapp-verify-token", "verify", *options])
+    return result, served
+
+
+def test_command_line_app_secret_reaches_the_signature_check(monkeypatch):
+    result, served = _run_command(monkeypatch, "--whatsapp-app-secret", APP_SECRET)
+
+    assert result.exit_code == 0, result.output
+    resp = TestClient(served[0]).post(
+        "/webhook", content=b'{"entry": []}',
+        headers={"X-Hub-Signature-256": f"sha256={OPENSSL_DIGEST}"})
+    assert resp.status_code == 200
+
+
+def test_command_line_does_not_start_without_the_app_secret(monkeypatch):
+    result, served = _run_command(monkeypatch)
+
+    assert result.exit_code == 2
+    assert "--whatsapp-app-secret" in result.output
+    assert served == []
 
 
 def test_connect_hivemind_calls_connect_once_and_registers_handlers():
@@ -119,8 +209,7 @@ def test_inbound_text_message_forwarded_to_hivemind_after_connect():
     bridge, fake_client, fake_session = _make_bridge()
     bridge.connect_hivemind()
 
-    client = TestClient(bridge.app)
-    resp = client.post("/webhook", json=_cloud_api_payload(
+    resp = _post(bridge, _cloud_api_payload(
         text="turn on the lights", sender="15551234567"))
 
     assert resp.status_code == 200
@@ -139,8 +228,7 @@ def test_no_forward_before_hivemind_connected():
     bridge, fake_client, fake_session = _make_bridge()
     # deliberately not calling bridge.connect_hivemind()
 
-    client = TestClient(bridge.app)
-    resp = client.post("/webhook", json=_cloud_api_payload())
+    resp = _post(bridge, _cloud_api_payload())
 
     assert resp.status_code == 200
     fake_client.emit.assert_not_called()
@@ -150,8 +238,7 @@ def test_non_text_message_is_ignored():
     bridge, fake_client, fake_session = _make_bridge()
     bridge.connect_hivemind()
 
-    client = TestClient(bridge.app)
-    resp = client.post("/webhook", json=_cloud_api_payload(msg_type="image"))
+    resp = _post(bridge, _cloud_api_payload(msg_type="image"))
 
     assert resp.status_code == 200
     fake_client.emit.assert_not_called()

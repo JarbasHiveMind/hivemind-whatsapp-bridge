@@ -10,11 +10,13 @@ see: docs/index.md, docs/setup.md, docs/reference.md
 
 Connects WhatsApp to a HiveMind mesh through Meta's WhatsApp Business Cloud API. A text message goes to [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core) as an utterance. The spoken reply goes back to the sender.
 
-> **Warning:** the bridge does not check the `X-Hub-Signature-256` header ([issue 14](https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge/issues/14)). A person who knows the webhook URL can give commands to your assistant and make your account send messages. Keep the URL secret, or check the signature in a reverse proxy.
+Meta signs each message event with the App secret of your Meta app. The bridge refuses an event with a wrong signature or none. Each person who sends a WhatsApp message to your number can give commands. See [Signature check](docs/setup.md#signature-check).
+
+> **Warning:** a version without the option `--whatsapp-app-secret` does not check the signature. A person who knows its webhook URL can give commands to your assistant and make your account send messages. [Update it](docs/setup.md#update-a-bridge-that-has-no-app-secret).
 
 ## Install
 
-Python 3.10 or later is necessary.
+Python 3.11 or later is necessary.
 
 ```bash
 uv venv
@@ -48,8 +50,11 @@ hivemind-client --app whatsapp-bridge set-identity --key <access-key> --password
 hivemind-whatsapp-bridge \
   --whatsapp-phone-number-id <phone-number-id> \
   --whatsapp-access-token <access-token> \
-  --whatsapp-verify-token <string-you-choose>
+  --whatsapp-verify-token <string-you-choose> \
+  --whatsapp-app-secret <app-secret>
 ```
+
+[Get Cloud API credentials](docs/setup.md#3-get-cloud-api-credentials) tells you where to find each Meta value. The bridge does not start without the App secret.
 
 `ws://127.0.0.1` is correct when the server and the bridge run on one machine. For two machines, use the address of the server.
 
@@ -59,7 +64,7 @@ Then [point the Meta webhook at the bridge](docs/setup.md#5-point-the-webhook-at
 
 | Page | Contents |
 | :--- | :--- |
-| [Setup](docs/setup.md) | Registration, identity, Meta console, webhook, Docker, troubleshooting |
+| [Setup](docs/setup.md) | Registration, identity, Meta console, webhook, signature check, Docker, troubleshooting |
 | [Reference](docs/reference.md) | Options, message flow, limits, Python class |
 
 Apache-2.0, see [LICENSE](LICENSE).
