@@ -93,6 +93,7 @@ The code also has a fixed reply, `I don't know how to answer that`, for the topi
 | Parameter | Default |
 | :--- | :--- |
 | `phone_number_id`, `access_token`, `verify_token` | none |
+| `app_secret` | none, required |
 | `key`, `password`, `host` | from the identity file |
 | `port` | `5678` |
 | `self_signed` | `False` |
@@ -100,7 +101,7 @@ The code also has a fixed reply, `I don't know how to answer that`, for the topi
 | `site_id` | `whatsapp` |
 | `handshake_max_retries` | `10` |
 
-`app_secret` is required and keyword-only. Without it, the class raises `ValueError`. Three more parameters are keyword-only. `client` takes a `HiveMessageBusClient` that you made. `identity` takes a `NodeIdentity` in place of the identity of `whatsapp-bridge`. `session` takes a `requests.Session` for the Graph API.
+`app_secret` is keyword-only. Without it, the class raises `ValueError`. Three more parameters are keyword-only. `client` takes a `HiveMessageBusClient` that you made. `identity` takes a `NodeIdentity` in place of the identity of `whatsapp-bridge`. `session` takes a `requests.Session` for the Graph API.
 
 Give a `verify_token`. Call `connect_hivemind()`, then serve the FastAPI application `app` of the object with an ASGI server such as uvicorn. `stop()` closes the connection to hivemind-core.
 

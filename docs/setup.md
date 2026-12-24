@@ -132,20 +132,29 @@ Meta signs each message event with the App secret of your app. The bridge checks
 
 The App secret is required, as `--whatsapp-app-secret` or as `WHATSAPP_APP_SECRET` in Docker. The bridge does not start without it.
 
-When you reset the App secret in the Meta dashboard, give the new one to the bridge and start the bridge again.
+When you reset the App secret in the Meta dashboard, give the new one to the bridge and start the bridge again. With Compose, change the variable and run `docker compose up -d`. `docker compose restart` keeps the old value.
 
 The signature does not cover the URL, so a proxy or a tunnel needs no setting. It must send the body of the request without changes. The verify token does not protect messages.
 
+The signature shows that a message came through WhatsApp. It does not limit who can write: each person who sends a WhatsApp message to your number can give commands to the assistant.
+
 ### Update a bridge that has no App secret
 
-A version without the option `--whatsapp-app-secret` accepts every request. To find out which version you have, run `hivemind-whatsapp-bridge --help` and look for that option. If it is not there, update the bridge:
+A version without the option `--whatsapp-app-secret` accepts every request. To test your bridge, send a request without a signature. Do this on the machine of the bridge, and use your `--web-port`:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -d '{}' http://127.0.0.1:8080/webhook
+```
+
+`403` means that the bridge checks the signature. `200` means that it accepts every request. Then update it:
 
 1. Copy the App secret from App settings, Basic, in the Meta dashboard.
 2. Stop the bridge.
 3. In the directory of its `.venv`, run `source .venv/bin/activate`, then `uv pip install --upgrade --prerelease=allow hivemind-whatsapp-bridge`.
 4. Start the bridge with your usual command and `--whatsapp-app-secret <app-secret>`.
+5. Send the test request again. The answer must be `403`.
 
-For Docker, see [Update the container](#update-the-container).
+For Docker, do the steps in [Update the container](#update-the-container).
 
 ## Test the webhook without Meta
 
@@ -155,7 +164,7 @@ You can test the HiveMind side and the incoming webhook without a Meta account. 
 hivemind-whatsapp-bridge --whatsapp-phone-number-id test --whatsapp-access-token test --whatsapp-verify-token sesame --whatsapp-app-secret pepper --web-host 127.0.0.1 --web-port 18481
 ```
 
-In a different terminal, send the two requests that Meta sends, and then the message without its signature. `hub.mode`, `hub.verify_token` and `hub.challenge` are parameter names of Meta. `openssl` makes the signature with the App secret `pepper`, as Meta does.
+In a different terminal, send the two requests that Meta sends, and then the message without its signature. `hub.mode`, `hub.verify_token` and `hub.challenge` are parameter names of Meta. `openssl` makes the signature with the App secret `pepper`, as Meta does. If you change the text, make the signature again.
 
 ```bash
 BODY='{"entry":[{"changes":[{"value":{"messages":[{"type":"text","from":"15551230000","text":{"body":"hello from whatsapp"}}]}}]}]}'
@@ -194,7 +203,7 @@ docker run --rm -p 8080:8080 -v hivemind-whatsapp-bridge:/root/.config/hivemind 
 
 Set `HIVEMIND_HOST`. The image default is `ws://127.0.0.1`, which is the container itself. The image also reads these variables: `HIVEMIND_PORT` (5678), `HIVEMIND_SITE_ID`, `HIVEMIND_LANG`, `WEB_HOST`, `WEB_PORT` and `EXTRA_ARGS` (more options).
 
-`docker-compose.yml` sets the `WHATSAPP_` and `HIVEMIND_` variables from your environment. Its default server address is `ws://hivemind-core`. It has no volume. Add one before you use it:
+`docker-compose.yml` sets the `WHATSAPP_` and `HIVEMIND_` variables from your environment. Its default server address is `ws://hivemind-core`. It has no volume. Add one before you use it. Put these lines into the sections that the file has:
 
 ```yaml
 services:
@@ -209,15 +218,15 @@ volumes:
 
 ### Update the container
 
-An image that does not read `WHATSAPP_APP_SECRET` accepts every request. To replace it:
+First [test your bridge](#update-a-bridge-that-has-no-app-secret). If it answers `200`, do these steps in the checkout, in this order:
 
 1. Copy the App secret from App settings, Basic, in the Meta dashboard.
-2. Run `git pull --autostash` in the checkout. It keeps your changes to `docker-compose.yml`.
-3. If your container has no volume, add one as shown above. The new container then makes a new key, and hivemind-core refuses it. Run `hivemind-core reset-noise-pin <node-id>` on the server one time.
-4. With `docker run`, build the image again, stop the old container and start a new one with `-e WHATSAPP_APP_SECRET=<app-secret>`.
-5. With Compose, look for `WHATSAPP_APP_SECRET` in your `docker-compose.yml`. If it is not there, add the line from the file in this repository. Set the variable where you set the other `WHATSAPP_` variables. Then run `docker compose up -d --build`.
-
-Do step 4 or step 5, not the two.
+2. Stop the old container with `docker compose stop` or `docker stop <container>`.
+3. Run `git pull --autostash`. It applies your changes to `docker-compose.yml` again after the update. If git reports a conflict, keep your lines and the line `WHATSAPP_APP_SECRET`.
+4. With Compose, set `WHATSAPP_APP_SECRET` in your environment or in the file `.env` beside `docker-compose.yml`. If the container has no volume, add one as shown above.
+5. If the old container had no volume, the new one makes a new key. On the server, run `hivemind-core reset-noise-pin <node-id>` one time. `hivemind-core list-clients` shows the node ID.
+6. Start the new container. With Compose, run `docker compose up -d --build`. Without Compose, run the `docker build` and `docker run` commands above.
+7. Send the test request again. The answer must be `403`.
 
 ## Troubleshooting
 
@@ -230,7 +239,7 @@ Do step 4 or step 5, not the two.
 
 If the bridge log says `failed to send WhatsApp message to`, the send to Meta failed. Examine the access token and the phone number ID. A temporary token expires. With the test number, the recipient must be in the list of allowed numbers.
 
-If the bridge log says `refused a webhook request`, the App secret is wrong, or the request did not come from Meta. Compare the App secret with App settings, Basic. With Compose, `docker compose logs` shows the log.
+If the bridge log says `refused a webhook request`, the App secret is wrong, a proxy changed the body, or the request did not come from Meta. Compare the App secret with App settings, Basic. With Compose, `docker compose logs` shows the log.
 
 **No reply to one message.** When the agent sends no `speak`, the sender gets nothing ([issue 12](https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge/issues/12)).
 
