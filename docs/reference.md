@@ -92,7 +92,8 @@ The code also has a fixed reply, `I don't know how to answer that`, for the topi
 
 | Parameter | Default |
 | :--- | :--- |
-| `phone_number_id`, `access_token`, `verify_token` | none |
+| `phone_number_id`, `access_token` | none, required without a `session` |
+| `verify_token` | none |
 | `app_secret` | none, required |
 | `key`, `password`, `host` | from the identity file |
 | `port` | `5678` |

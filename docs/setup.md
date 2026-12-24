@@ -64,7 +64,7 @@ The replies need no `allow-msg`.
 
 ## 2. Install the bridge and store the identity
 
-Do this step on the machine of the bridge. Python 3.10 or later is necessary.
+Do this step on the machine of the bridge. Python 3.11 or later is necessary.
 
 ```bash
 uv venv
@@ -130,9 +130,11 @@ Then send a message. The reply of the assistant arrives on the same WhatsApp con
 
 Meta signs each message event with the App secret of your app. The bridge checks the `X-Hub-Signature-256` header and answers 403 to a request with a wrong signature or none. The text of a refused request does not reach the assistant.
 
+Meta sends a refused message again for up to 7 days. After you correct a wrong App secret, the assistant can get these old messages and do what they say.
+
 The App secret is required, as `--whatsapp-app-secret` or as `WHATSAPP_APP_SECRET` in Docker. The bridge does not start without it.
 
-When you reset the App secret in the Meta dashboard, give the new one to the bridge and start the bridge again. With Compose, change the variable and run `docker compose up -d`. `docker compose restart` keeps the old value.
+When you reset the App secret in the Meta dashboard, give the new one to the bridge and start the bridge again. With Compose, change the variable and run `docker compose up -d`. With `docker run`, do steps 2, 3 and 6 to 9 of [Update the container](#update-the-container) with the new App secret. Both make a new container. If the old container has no volume, add one and do step 6 of the same list before you start the new container. `docker compose restart` and `docker restart` keep the old value.
 
 The signature does not cover the URL, so a proxy or a tunnel needs no setting. It must send the body of the request without changes. The verify token does not protect messages.
 
@@ -146,16 +148,14 @@ A version without the option `--whatsapp-app-secret` accepts every request. To t
 curl -s -o /dev/null -w '%{http_code}\n' -d '{}' http://127.0.0.1:8080/webhook
 ```
 
-`403` means that the bridge checks the signature. `200` means that it accepts every request. `000` means that no bridge answers at that port. If the answer is `200`, update the bridge:
+`403` means that the bridge checks the signature. `200` means that it accepts every request. `000` means that no bridge answers at that port. If the answer is `200`, update the bridge. For Docker, do the steps in [Update the container](#update-the-container). For a virtual environment, do these steps:
 
-1. Copy the App secret from App settings, Basic, in the Meta dashboard.
+1. In the Meta dashboard, open the app that has the webhook. Copy the App secret from App settings, Basic.
 2. Stop the bridge.
-3. In the directory of its `.venv`, run `source .venv/bin/activate`, then `uv pip install --upgrade --prerelease=allow hivemind-whatsapp-bridge`.
-4. Start the bridge with your usual command and `--whatsapp-app-secret <app-secret>`.
-5. Send the test request again. The answer must be `403`.
+3. In the directory of its `.venv`, run `source .venv/bin/activate`, then `uv pip install --upgrade --prerelease=allow hivemind-whatsapp-bridge`. With Python 3.10 or earlier this command keeps the old bridge and gives no error. If `python --version` shows such a version, make a new `.venv` with Python 3.11 or later and install the bridge there.
+4. Start the bridge with your usual command and `--whatsapp-app-secret <app-secret>`. If the answer is `No such option`, the old bridge is still installed.
+5. In a different terminal, send the test request again. The answer must be `403`. If it is `000`, wait some seconds and send it again.
 6. Send a WhatsApp message. A wrong App secret also gives `403`, so only a reply shows that the App secret is correct.
-
-For Docker, do the steps in [Update the container](#update-the-container).
 
 ## Test the webhook without Meta
 
@@ -204,7 +204,7 @@ docker run --rm -p 8080:8080 -v hivemind-whatsapp-bridge:/root/.config/hivemind 
 
 Set `HIVEMIND_HOST`. The image default is `ws://127.0.0.1`, which is the container itself. The image also reads these variables: `HIVEMIND_PORT` (5678), `HIVEMIND_SITE_ID`, `HIVEMIND_LANG`, `WEB_HOST`, `WEB_PORT` and `EXTRA_ARGS` (more options).
 
-`docker-compose.yml` sets the `WHATSAPP_` and `HIVEMIND_` variables from your environment. Its default server address is `ws://hivemind-core`. It has no volume. Add one before you use it. Put these lines into the sections that the file has:
+`docker-compose.yml` sets the `WHATSAPP_` and `HIVEMIND_` variables from your environment. Its default server address is `ws://hivemind-core`. It has no volume. Add one before you use it. Put the first `volumes:` and its line below `ports:` of the service, and the last three lines at the end of the file:
 
 ```yaml
 services:
@@ -219,16 +219,21 @@ volumes:
 
 ### Update the container
 
-First [test your bridge](#update-a-bridge-that-has-no-app-secret). If it answers `200`, do these steps in the checkout, in this order:
+First [test your bridge](#update-a-bridge-that-has-no-app-secret). If it answers `200`, it accepts every request, so update it immediately. Do these steps in the checkout, in this order:
 
-1. Copy the App secret from App settings, Basic, in the Meta dashboard.
-2. Stop the old container with `docker compose stop` or `docker stop <container>`. If you started it with `--rm`, Docker then deletes it with its variables, so copy their values first.
-3. Run `git pull --autostash`. It applies your changes to `docker-compose.yml` again after the update. If git reports a conflict, keep your lines and the line `WHATSAPP_APP_SECRET`.
-4. With Compose, set `WHATSAPP_APP_SECRET` in your environment or in the file `.env` beside `docker-compose.yml`. If the container has no volume, add one as shown above.
-5. If the old container had no volume, the new one makes a new key. On the server, run `hivemind-core reset-noise-pin <node-id>` one time. Stop the old container first. If it connects again after this command, the server stores its old key. `hivemind-core list-clients` shows the node ID.
-6. Start the new container. With Compose, run `docker compose up -d --build`. Without Compose, run the `docker build` and `docker run` commands above.
-7. Send the test request again. The answer must be `403`.
-8. Send a WhatsApp message. Only a reply shows that the App secret is correct.
+1. In the Meta dashboard, open the app that has the webhook. Copy the App secret from App settings, Basic.
+2. If you started the container with `docker run`, copy the values of its variables, its name, ports, network and restart policy. `docker inspect <container>` shows them. Use them again in step 7.
+3. Stop the old container with `docker compose stop` or `docker stop <container>`. If you used `docker run` without `--rm`, also run `docker rm <container>`.
+4. Run `git pull --autostash`. It applies your changes to `docker-compose.yml` again after the update. If git reports a conflict, see below this list. If your `docker-compose.yml` is a copy in a different directory, add the line `WHATSAPP_APP_SECRET: "${WHATSAPP_APP_SECRET}"` to its `environment` section.
+5. With Compose, set `WHATSAPP_APP_SECRET` in your environment, or put the line `WHATSAPP_APP_SECRET=<app-secret>` in the file `.env` beside `docker-compose.yml`. If the container has no volume, add one as shown above.
+6. If the old container had no volume, the new one makes a new key. On the server, run `hivemind-core reset-noise-pin <node-id>` one time. Stop the old container first. If it connects again after this command, the server stores its old key. `hivemind-core list-clients` shows the node ID.
+7. Start the new container. With Compose, run `docker compose up -d --build`. Without Compose, run the `docker build` and `docker run` commands above.
+8. Send the test request again. The answer must be `403`. If it is `000`, wait some seconds and send it again. If it stays `000`, read the log of the container and [Troubleshooting](#troubleshooting).
+9. Send a WhatsApp message. Only a reply shows that the App secret is correct.
+
+If git reports a conflict in `docker-compose.yml`, your lines are between `=======` and `>>>>>>>`. Keep them. Of the lines between `<<<<<<<` and `=======`, keep only `WHATSAPP_APP_SECRET`. Delete the three marker lines, then run `git add docker-compose.yml` and `git stash drop`.
+
+If you committed your changes, use `git pull --no-rebase` in step 4. In a conflict, your lines are then between `<<<<<<<` and `=======`. Run `git commit` in place of `git stash drop`.
 
 ## Troubleshooting
 
@@ -236,17 +241,19 @@ First [test your bridge](#update-a-bridge-that-has-no-app-secret). If it answers
 
 | The log contains | Cause | Fix |
 | :--- | :--- | :--- |
-| `policy denied 'recognizer_loop:utterance'` | the client has no permission | run `allow-msg` (step 1) |
+| `policy denied 'recognizer_loop:utterance'` | the client has no permission | run `allow-msg`, see [step 1](#1-register-the-bridge-on-hivemind-core) |
 | `client Noise static key contradicts the pinned key` | the bridge has a new key, for example in a container without a volume | see "The server refuses the key of the bridge" below |
 | `the agent bus is unreachable` | the agent does not run | start the agent, or set another one |
 
 If the bridge log says `failed to send WhatsApp message to`, the send to Meta failed. Examine the access token and the phone number ID. A temporary token expires. With the test number, the recipient must be in the list of allowed numbers.
 
-If the bridge log says `refused a webhook request`, the App secret is wrong, a proxy changed the body, or the request did not come from Meta. Compare the App secret with App settings, Basic. The test request without a signature writes the same line. `docker compose logs` or `docker logs <container>` shows the log.
+If the bridge log says `refused a webhook request`, the App secret is wrong, a proxy changed the body, or the request did not come from Meta. Compare the App secret with App settings, Basic, of the app that has the webhook. The test request without a signature writes the same line. `docker compose logs` or `docker logs <container>` shows the log.
 
 **No reply to one message.** When the agent sends no `speak`, the sender gets nothing ([issue 12](https://github.com/JarbasHiveMind/hivemind-whatsapp-bridge/issues/12)).
 
-**`RuntimeError: NodeIdentity not set`.** The bridge has no access key or no password. Do step 2, or give `--access-key` and `--password`.
+**`ValueError: app_secret is required to check the signature of the webhook requests`.** The App secret is empty. With Compose, the container starts again and again with this error. Set `WHATSAPP_APP_SECRET` in your environment or in the file `.env` beside `docker-compose.yml`, then run `docker compose up -d`. With `docker run`, make the container again as in [Update the container](#update-the-container).
+
+**`RuntimeError: NodeIdentity not set`.** The bridge has no access key or no password. [Store the identity](#2-install-the-bridge-and-store-the-identity), or give `--access-key` and `--password`.
 
 **`ConnectionRefusedError: HiveMind refused this identity: invalid api key`.** The server does not know the access key. Compare it with the output of `hivemind-core list-clients` on the server.
 
@@ -273,7 +280,9 @@ the next connection will trust and pin the key it sees
 
 If you did not change the server, find out which machine answers at that address.
 
-**The server refuses the key of the bridge.** The log of hivemind-core says `client Noise static key contradicts the pinned key`. The bridge has a different key than at its first connection. This happens when you delete the key file (`*_noise.key`). It also happens when a bridge that used the shared identity file gets its own identity file. Stop the bridge, run `hivemind-core reset-noise-pin <node-id>` on the server, and start the bridge again.
+**The server refuses the key of the bridge.** The log of hivemind-core says `client Noise static key contradicts the pinned key`. The bridge has a different key than at its first connection. This happens when you delete the key file (`*_noise.key`). It also happens when a bridge that used the shared identity file gets its own identity file. Stop the bridge, run `hivemind-core reset-noise-pin <node-id>` on the server, and start the bridge again. For a container, first add a volume, or the next container has a different key again.
+
+**`too many failed handshakes`.** hivemind-core refuses a client for one minute after five failed connections. Find the first error above this line in the bridge log and correct its cause, for example the password or the key. Keep the bridge stopped for one minute, then start it.
 
 ---
 

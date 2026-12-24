@@ -16,7 +16,7 @@ Meta signs each message event with the App secret of your Meta app. The bridge r
 
 ## Install
 
-Python 3.10 or later is necessary.
+Python 3.11 or later is necessary.
 
 ```bash
 uv venv
