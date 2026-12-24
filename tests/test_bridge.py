@@ -103,6 +103,16 @@ def test_signature_header(signature, status):
     assert resp.status_code == status
 
 
+def test_the_signature_covers_the_bytes_that_were_sent():
+    """`json.dumps` of this body adds a space, and then the digest is different."""
+    # printf '{"entry":[]}' | openssl dgst -sha256 -hmac meta-app-secret
+    digest = "afd29cf60a0538787bef1d5c82c0253e6f8782f3957bbb07b00698376010f8d7"
+    bridge, _, _ = _make_bridge()
+    resp = TestClient(bridge.app).post("/webhook", content=b'{"entry":[]}',
+                                       headers={"X-Hub-Signature-256": f"sha256={digest}"})
+    assert resp.status_code == 200
+
+
 def test_an_unsigned_body_is_not_parsed():
     bridge, _, _ = _make_bridge()
     resp = TestClient(bridge.app).post("/webhook", content=b"not json")
