@@ -11,7 +11,7 @@ Connects WhatsApp to a HiveMind mesh through Meta's WhatsApp Business Cloud API.
 - `tests/e2e/test_webhook_signature.py`: signed and unsigned requests, against a hivemind-core in the same process.
 - `tests/test_version_file.py`: the version block that the release workflow reads.
 - `docs/`: [index](docs/index.md), setup, reference.
-- `Dockerfile`, `docker-compose.yml`: the container.
+- `Dockerfile`, `docker-compose.yml`: the container. `.dockerignore` keeps the files that can hold credentials out of the image.
 
 ## Setup and test
 
