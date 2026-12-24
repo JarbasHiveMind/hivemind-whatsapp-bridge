@@ -152,7 +152,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -d '{}' http://127.0.0.1:8080/webhook
 
 1. In the Meta dashboard, open the app that has the webhook. Copy the App secret from App settings, Basic.
 2. Stop the bridge.
-3. In the directory of its `.venv`, run `source .venv/bin/activate`, then `uv pip install --upgrade --prerelease=allow hivemind-whatsapp-bridge`. With Python 3.10 or earlier this command keeps the old bridge and gives no error. If `python --version` shows such a version, make a new `.venv` with Python 3.11 or later and install the bridge there.
+3. In the directory of its `.venv`, run `source .venv/bin/activate`, then `uv pip install --upgrade --prerelease=allow hivemind-whatsapp-bridge`. With Python 3.10 this command keeps the old bridge and gives no error. If `python --version` shows 3.10 or earlier, run `uv venv --clear --python 3.12`, which replaces the `.venv`, then do this step again. The stored identity is not in the `.venv`, so it stays.
 4. Start the bridge with your usual command and `--whatsapp-app-secret <app-secret>`. If the answer is `No such option`, the old bridge is still installed.
 5. In a different terminal, send the test request again. The answer must be `403`. If it is `000`, wait some seconds and send it again.
 6. Send a WhatsApp message. A wrong App secret also gives `403`, so only a reply shows that the App secret is correct.
@@ -204,7 +204,7 @@ docker run --rm -p 8080:8080 -v hivemind-whatsapp-bridge:/root/.config/hivemind 
 
 Set `HIVEMIND_HOST`. The image default is `ws://127.0.0.1`, which is the container itself. The image also reads these variables: `HIVEMIND_PORT` (5678), `HIVEMIND_SITE_ID`, `HIVEMIND_LANG`, `WEB_HOST`, `WEB_PORT` and `EXTRA_ARGS` (more options).
 
-`docker-compose.yml` sets the `WHATSAPP_` and `HIVEMIND_` variables from your environment. Its default server address is `ws://hivemind-core`. It has no volume. Add one before you use it. Put the first `volumes:` and its line below `ports:` of the service, and the last three lines at the end of the file:
+`docker-compose.yml` sets the `WHATSAPP_` and `HIVEMIND_` variables from your environment. Its default server address is `ws://hivemind-core`. It has no volume. Add one before you use it. Put the first `volumes:` and its line directly below the line `- "8080:8080"` of the service, and the last three lines at the end of the file:
 
 ```yaml
 services:
@@ -222,12 +222,12 @@ volumes:
 First [test your bridge](#update-a-bridge-that-has-no-app-secret). If it answers `200`, it accepts every request, so update it immediately. Do these steps in the checkout, in this order:
 
 1. In the Meta dashboard, open the app that has the webhook. Copy the App secret from App settings, Basic.
-2. If you started the container with `docker run`, copy the values of its variables, its name, ports, network and restart policy. `docker inspect <container>` shows them. Use them again in step 7.
+2. If you started the container with `docker run`, copy the values of its variables, its name, ports, volume, network and restart policy. `docker inspect <container>` shows them. Use them again in step 7.
 3. Stop the old container with `docker compose stop` or `docker stop <container>`. If you used `docker run` without `--rm`, also run `docker rm <container>`.
 4. Run `git pull --autostash`. It applies your changes to `docker-compose.yml` again after the update. If git reports a conflict, see below this list. If your `docker-compose.yml` is a copy in a different directory, add the line `WHATSAPP_APP_SECRET: "${WHATSAPP_APP_SECRET}"` to its `environment` section.
 5. With Compose, set `WHATSAPP_APP_SECRET` in your environment, or put the line `WHATSAPP_APP_SECRET=<app-secret>` in the file `.env` beside `docker-compose.yml`. If the container has no volume, add one as shown above.
 6. If the old container had no volume, the new one makes a new key. On the server, run `hivemind-core reset-noise-pin <node-id>` one time. Stop the old container first. If it connects again after this command, the server stores its old key. `hivemind-core list-clients` shows the node ID.
-7. Start the new container. With Compose, run `docker compose up -d --build`. Without Compose, run the `docker build` and `docker run` commands above.
+7. Start the new container. With Compose, run `docker compose up -d --build`. Without Compose, run the `docker build` and `docker run` commands above with the App secret and the values from step 2. In `-v`, use the volume of the old container, because it holds the key of the bridge. With a restart policy, leave out `--rm`.
 8. Send the test request again. The answer must be `403`. If it is `000`, wait some seconds and send it again. If it stays `000`, read the log of the container and [Troubleshooting](#troubleshooting).
 9. Send a WhatsApp message. Only a reply shows that the App secret is correct.
 
@@ -280,7 +280,7 @@ the next connection will trust and pin the key it sees
 
 If you did not change the server, find out which machine answers at that address.
 
-**The server refuses the key of the bridge.** The log of hivemind-core says `client Noise static key contradicts the pinned key`. The bridge has a different key than at its first connection. This happens when you delete the key file (`*_noise.key`). It also happens when a bridge that used the shared identity file gets its own identity file. Stop the bridge, run `hivemind-core reset-noise-pin <node-id>` on the server, and start the bridge again. For a container, first add a volume, or the next container has a different key again.
+**The server refuses the key of the bridge.** The log of hivemind-core says `client Noise static key contradicts the pinned key`. The bridge has a different key than at its first connection. This happens when you delete the key file (`*_noise.key`). It also happens when a bridge that used the shared identity file gets its own identity file. For a container, first add a volume, or the next container has a different key again. Stop the bridge and run `hivemind-core reset-noise-pin <node-id>` on the server. Keep the bridge stopped for one minute, then start it. If you start it earlier, the server can refuse it with `too many failed handshakes`.
 
 **`too many failed handshakes`.** hivemind-core refuses a client for one minute after five failed connections. Find the first error above this line in the bridge log and correct its cause, for example the password or the key. Keep the bridge stopped for one minute, then start it.
 
